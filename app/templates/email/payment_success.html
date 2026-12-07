@@ -1,0 +1,169 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Your Access Credential: {{ event_name }}</title>
+  <style type="text/css">
+    body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+    table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+    img { -ms-interpolation-mode: bicubic; border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; }
+    table { border-collapse: collapse !important; }
+    body { height: 100% !important; margin: 0 !important; padding: 0 !important; width: 100% !important; background-color: #080808; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    @media only screen and (max-width: 600px) {
+      .mobile-card { width: 100% !important; max-width: 100% !important; }
+      .mobile-padding { padding: 20px 15px !important; }
+      .mobile-title { font-size: 22px !important; line-height: 26px !important; }
+      .grid-stack { width: 100% !important; display: block !important; }
+    }
+  </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #080808; color: #F5F3EE;">
+  <!-- PREHEADER TEXT -->
+  <div style="display: none; max-height: 0px; overflow: hidden;">
+    Your official access pass for {{ event_name }}. Present barcode at entrance.
+  </div>
+
+  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #080808; width: 100%;">
+    <tr>
+      <td align="center" style="padding: 24px 10px;">
+        <table border="0" cellpadding="0" cellspacing="0" width="560" class="mobile-card" style="width: 560px; max-width: 560px; background-color: #0C0C0E; border: 1px solid #C8A96B; border-radius: 16px; overflow: hidden;">
+          
+          <!-- TOP BRANDING BAR -->
+          <tr>
+            <td style="background-color: #080808; padding: 18px 24px; border-bottom: 1px solid #222222;">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td align="left">
+                    <span style="font-size: 13px; font-weight: 800; letter-spacing: 4px; color: #F5F3EE; text-transform: uppercase;">
+                      ECHELONTIX
+                    </span>
+                    <div style="font-size: 8.5px; color: #A6A6A6; letter-spacing: 2px; text-transform: uppercase; margin-top: 2px;">
+                      DIGITAL ACCESS PLATFORM
+                    </div>
+                  </td>
+                  <td align="right">
+                    <span style="display: inline-block; padding: 4px 10px; background-color: #221C12; border: 1px solid #C8A96B; border-radius: 6px; font-size: 10px; font-weight: 800; color: #E3C98A; letter-spacing: 2px; text-transform: uppercase;">
+                      {{ category|default('VIP') }}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- EVENT ARTWORK HEADER -->
+          {% if artwork_url %}
+          <tr>
+            <td style="background-color: #000000; text-align: center; position: relative;">
+              <img src="{{ artwork_url }}" alt="{{ event_name }}" width="560" style="width: 100%; max-width: 560px; height: auto; display: block;" />
+            </td>
+          </tr>
+          {% endif %}
+
+          <!-- EVENT TITLE & TAGLINE -->
+          <tr>
+            <td class="mobile-padding" style="padding: 24px 28px 16px 28px; background-color: #0C0C0E;">
+              <div style="font-size: 9px; color: #C8A96B; letter-spacing: 2.5px; text-transform: uppercase; font-weight: 700; margin-bottom: 6px;">
+                ✦ EXCLUSIVE EVENT
+              </div>
+              <h1 class="mobile-title" style="margin: 0; font-size: 26px; line-height: 30px; font-weight: 800; color: #F5F3EE; letter-spacing: -0.5px;">
+                {{ event_name }}
+              </h1>
+              <p style="margin: 6px 0 0 0; font-size: 12px; color: #C8A96B; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">
+                Admit One • Confirmed Pass
+              </p>
+            </td>
+          </tr>
+
+          <!-- EVENT DETAILS GRID -->
+          <tr>
+            <td style="padding: 0 28px 20px 28px;">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #121214; border: 1px solid #C8A96B; border-radius: 12px;">
+                <tr>
+                  <td class="grid-stack" width="33%" style="padding: 14px 10px; text-align: center; border-right: 1px solid #282828;">
+                    <div style="font-size: 8.5px; color: #A6A6A6; letter-spacing: 1.5px; text-transform: uppercase;">DATE</div>
+                    <div style="font-size: 12px; font-weight: 700; color: #F5F3EE; margin-top: 4px;">{{ event_date }}</div>
+                  </td>
+                  <td class="grid-stack" width="33%" style="padding: 14px 10px; text-align: center; border-right: 1px solid #282828;">
+                    <div style="font-size: 8.5px; color: #A6A6A6; letter-spacing: 1.5px; text-transform: uppercase;">TIME</div>
+                    <div style="font-size: 12px; font-weight: 700; color: #F5F3EE; margin-top: 4px;">{{ event_time|default('8:00 PM') }}</div>
+                  </td>
+                  <td class="grid-stack" width="34%" style="padding: 14px 10px; text-align: center;">
+                    <div style="font-size: 8.5px; color: #A6A6A6; letter-spacing: 1.5px; text-transform: uppercase;">VENUE</div>
+                    <div style="font-size: 12px; font-weight: 700; color: #F5F3EE; margin-top: 4px;">{{ venue|default('Main Arena') }}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ATTENDEE & CREDENTIAL METADATA -->
+          <tr>
+            <td style="padding: 0 28px 20px 28px;">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #141414; border: 1px solid #282828; border-radius: 12px;">
+                <tr>
+                  <td style="padding: 16px;">
+                    <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                      <tr>
+                        <td align="left">
+                          <div style="font-size: 8.5px; color: #A6A6A6; letter-spacing: 1.5px; text-transform: uppercase;">ATTENDEE</div>
+                          <div style="font-size: 15px; font-weight: 700; color: #FFFFFF; margin-top: 3px;">
+                            {{ username }}
+                          </div>
+                        </td>
+                        <td align="right">
+                          <div style="font-size: 8.5px; color: #A6A6A6; letter-spacing: 1.5px; text-transform: uppercase;">TICKET ID</div>
+                          <div style="font-size: 12px; font-weight: 700; color: #C8A96B; font-family: monospace; margin-top: 3px;">
+                            {{ token }}
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- ENTRY QR CODE PASS BLOCK -->
+          <tr>
+            <td style="padding: 0 28px 24px 28px;">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F8F7F4; border: 1px solid #C8A96B; border-radius: 12px; text-align: center;">
+                <tr>
+                  <td style="padding: 20px;">
+                    <div style="font-size: 9.5px; font-weight: 800; color: #080808; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 10px;">
+                      YOUR ENTRY PASS
+                    </div>
+                    {% if qrcode_url %}
+                    <div style="display: inline-block; padding: 10px; background-color: #FFFFFF; border-radius: 8px; border: 1px solid #E5E5E5;">
+                      <img src="{{ qrcode_url }}" alt="Entry QR Pass" width="160" height="160" style="display: block; width: 160px; height: 160px;" />
+                    </div>
+                    {% endif %}
+                    <div style="font-size: 9px; font-weight: 700; color: #666666; letter-spacing: 1px; text-transform: uppercase; margin-top: 10px;">
+                      PRESENT THIS CODE AT VENUE ENTRANCE
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- FOOTER -->
+          <tr>
+            <td style="background-color: #080808; padding: 20px 28px; text-align: center; border-top: 1px solid #222222;">
+              <div style="font-size: 9px; color: #C8A96B; letter-spacing: 2px; text-transform: uppercase; font-weight: 700;">
+                VERIFIED DIGITAL CREDENTIAL • ECHELONTIX
+              </div>
+              <div style="font-size: 8px; color: #666666; letter-spacing: 1.5px; margin-top: 4px; text-transform: uppercase;">
+                THIS TICKET IS UNIQUE & NON-TRANSFERABLE
+              </div>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
