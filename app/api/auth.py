@@ -1,14 +1,20 @@
+import time
 from fastapi import APIRouter, HTTPException, status, BackgroundTasks
 from app.schema import (
     UserCreate, LoginRequest, TokenResponse,
-    VerificationCodeRequest, VerifyCodeRequest, ResetPasswordRequest
+    VerificationCodeRequest, ResendVerificationCodeRequest, VerifyCodeRequest, ResetPasswordRequest
 )
 from app.service.services import user_service
 from app.service.email_service import email_service, cache_service, EmailService
+from app.core.config import settings
 from app.core.security import jwt_service
 from app.repo.repositories import UserRepository
 
 router = APIRouter(tags=["auth"])
+
+# Keep pending signup payload in cache longer than the code expiry so users can
+# resend a fresh verification code even after the previous code has expired.
+SIGNUP_PENDING_TTL = 24 * 60 * 60  # 24 hours
 
 @router.post("/signup", response_model=dict, status_code=status.HTTP_200_OK)
 async def signup(data: UserCreate, background_tasks: BackgroundTasks):
@@ -37,14 +43,19 @@ async def signup(data: UserCreate, background_tasks: BackgroundTasks):
     # Hash password for storage
     password_hash = jwt_service.hash_password(password)
 
-    # Store in cache temporarily
-    cache_service.set(email, {
-        'username': username,
-        'email': email,
-        'password': password_hash,
-        'code': code,
-        'type': 'signup'
-    })
+    # Store pending signup in cache with separate code expiration timestamp
+    cache_service.set(
+        email,
+        {
+            'username': username,
+            'email': email,
+            'password': password_hash,
+            'code': code,
+            'code_expires_at': time.time() + settings.VERIFICATION_CODE_EXPIRY,
+            'type': 'signup'
+        },
+        ttl=SIGNUP_PENDING_TTL,
+    )
 
     # Send verification code via email using branded template
     html_body = EmailService.render_template(
@@ -76,6 +87,14 @@ async def verify_code(data: VerifyCodeRequest, background_tasks: BackgroundTasks
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid email or code expired"
+        )
+
+    # Check explicit code expiry (keeps pending signup cached so user can resend)
+    code_expires_at = cached_data.get('code_expires_at')
+    if code_expires_at is not None and time.time() > code_expires_at:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Verification code expired. Please request a new code."
         )
 
     # Verify code
@@ -205,20 +224,98 @@ async def login(credentials: LoginRequest):
         "user_id": user["id"]
     }
 
+@router.post("/resend-verification-code", response_model=dict, status_code=status.HTTP_200_OK)
+async def resend_verification_code(data: ResendVerificationCodeRequest, background_tasks: BackgroundTasks):
+    """Resend signup verification code whether the previous code has expired or not"""
+    email = data.email
+
+    # Do not resend signup verification for already-registered users
+    existing_user = user_service.get_user_by_email(email)
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"User already exists with email {email}"
+        )
+
+    cached_data = cache_service.get(email)
+    code = jwt_service.generate_verification_code()
+    code_expires_at = time.time() + settings.VERIFICATION_CODE_EXPIRY
+
+    if cached_data and cached_data.get('type') == 'signup':
+        username = cached_data.get('username')
+        updated_payload = {
+            **cached_data,
+            'code': code,
+            'code_expires_at': code_expires_at,
+        }
+        cache_service.set(email, updated_payload, ttl=SIGNUP_PENDING_TTL)
+    elif data.username and data.password:
+        username = data.username
+        password_hash = jwt_service.hash_password(data.password)
+        cache_service.set(
+            email,
+            {
+                'username': username,
+                'email': email,
+                'password': password_hash,
+                'code': code,
+                'code_expires_at': code_expires_at,
+                'type': 'signup',
+            },
+            ttl=SIGNUP_PENDING_TTL,
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No pending signup found for this email. Please sign up again."
+        )
+
+    html_body = EmailService.render_template(
+        "verification_signup.html",
+        {"username": username, "code": code},
+    )
+
+    background_tasks.add_task(
+        email_service._send_sync,
+        email,
+        "Verification Code",
+        html_body,
+        True,
+    )
+
+    return {"message": "A new verification code has been sent to your email"}
+
 @router.post("/send-verification-code", response_model=dict)
 async def send_verification_code(data: VerificationCodeRequest, background_tasks: BackgroundTasks):
-    """Send verification code to email"""
+    """Send verification code to email (preserves pending signup state if present)"""
     email = data.email
     code = jwt_service.generate_verification_code()
+    cached_data = cache_service.get(email)
 
-    # Store in cache
-    cache_service.set(email, {'code': code})
+    if cached_data and cached_data.get('type') == 'signup':
+        # Preserve pending signup data so resending via this endpoint works for signup too
+        updated_payload = {
+            **cached_data,
+            'code': code,
+            'code_expires_at': time.time() + settings.VERIFICATION_CODE_EXPIRY,
+        }
+        cache_service.set(email, updated_payload, ttl=SIGNUP_PENDING_TTL)
 
-    # Send email using shared verification template
-    html_body = EmailService.render_template(
-        "verification_generic.html",
-        {"code": code},
-    )
+        html_body = EmailService.render_template(
+            "verification_signup.html",
+            {"username": cached_data.get('username', ''), "code": code},
+        )
+    else:
+        # Generic verification code flow
+        cache_service.set(email, {
+            'code': code,
+            'code_expires_at': time.time() + settings.VERIFICATION_CODE_EXPIRY,
+        })
+
+        html_body = EmailService.render_template(
+            "verification_generic.html",
+            {"code": code},
+        )
 
     background_tasks.add_task(
         email_service._send_sync,

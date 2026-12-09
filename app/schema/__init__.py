@@ -298,6 +298,11 @@ class TokenResponse(BaseModel):
 class VerificationCodeRequest(BaseModel):
     email: EmailStr = Field(..., description="Email to send code to")
 
+class ResendVerificationCodeRequest(BaseModel):
+    email: EmailStr = Field(..., description="Email to resend verification code to")
+    username: Optional[str] = Field(None, min_length=3, max_length=255, description="Optional username if pending signup is no longer cached")
+    password: Optional[str] = Field(None, min_length=8, max_length=255, description="Optional password if pending signup is no longer cached")
+
 class VerifyCodeRequest(BaseModel):
     email: EmailStr = Field(..., description="User email")
     code: str = Field(..., min_length=4, max_length=10, description="Verification code")
@@ -411,6 +416,7 @@ __all__ = [
     "LoginResponse",
     "TokenResponse",
     "VerificationCodeRequest",
+    "ResendVerificationCodeRequest",
     "VerifyCodeRequest",
     "ResetPasswordRequest",
     "PasswordResetVerifyRequest",

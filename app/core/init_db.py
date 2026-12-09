@@ -138,6 +138,11 @@ class DatabaseInitializer:
             logger.info("🔄 Checking and patching missing schema columns...")
             DatabaseInitializer._sync_schema_columns(engine, db_type)
 
+            # Sync PostgreSQL primary-key sequences to prevent duplicate key errors
+            if db_type == "postgresql":
+                logger.info("🔄 Syncing PostgreSQL primary-key sequences...")
+                DatabaseInitializer._sync_postgres_sequences(engine)
+
             # Verify tables
             inspector = inspect(engine)
             tables = inspector.get_table_names()
@@ -306,6 +311,42 @@ class DatabaseInitializer:
             logger.info("✅ Schema column synchronization complete.")
         except Exception as e:
             logger.warning(f"⚠️ Column schema sync warning: {str(e)}")
+
+    @staticmethod
+    def _sync_postgres_sequences(engine):
+        """
+        Sync PostgreSQL serial/identity sequences for all ORM tables with an integer `id` column.
+        Prevents UniqueViolation errors on `<table>_pkey` after data imports or manual ID inserts.
+        """
+        try:
+            inspector = inspect(engine)
+            existing_tables = set(inspector.get_table_names())
+
+            with engine.begin() as conn:
+                for table in Base.metadata.sorted_tables:
+                    table_name = table.name
+                    if table_name not in existing_tables or "id" not in table.c:
+                        continue
+
+                    seq_name = conn.execute(
+                        text("SELECT pg_get_serial_sequence(:table_name, 'id')"),
+                        {"table_name": table_name},
+                    ).scalar()
+
+                    if not seq_name:
+                        continue
+
+                    next_val = conn.execute(
+                        text(
+                            f'SELECT setval(:seq_name, COALESCE((SELECT MAX(id) FROM "{table_name}"), 0) + 1, false)'
+                        ),
+                        {"seq_name": seq_name},
+                    ).scalar()
+                    logger.info(f"  ├─ Synced sequence {seq_name} -> next id {next_val}")
+
+            logger.info("✅ PostgreSQL sequence synchronization complete.")
+        except Exception as e:
+            logger.warning(f"⚠️ PostgreSQL sequence sync warning: {str(e)}")
 
 
 
