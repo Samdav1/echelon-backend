@@ -79,7 +79,8 @@ class EmailService:
         for key, value in context.items():
             # Match {{ key }}, {{key}}, {{  key  }}, etc. including newlines
             pattern = r'\{\{\s*' + re.escape(key) + r'\s*\}\}'
-            rendered = re.sub(pattern, str(value), rendered, flags=re.DOTALL)
+            replacement = "" if value is None else str(value)
+            rendered = re.sub(pattern, lambda _: replacement, rendered, flags=re.DOTALL)
 
         return rendered
 
@@ -118,6 +119,8 @@ class EmailService:
     @staticmethod
     def _send_sync(recipient: str, subject: str, body: str, is_html: bool = True) -> bool:
         """Synchronous email sending (using Mailjet if configured, falling back to basic SMTP)"""
+        import logging
+        logger = logging.getLogger(__name__)
         try:
             # Use Mailjet if API keys are available
             if hasattr(settings, 'MAILJET_API_KEY') and settings.MAILJET_API_KEY and settings.MAILJET_API_SECRET:
@@ -143,7 +146,11 @@ class EmailService:
                     ]
                 }
                 result = mailjet.send.create(data=data)
-                return result.status_code == 200
+                if result.status_code == 200:
+                    logger.info(f"Email sent via Mailjet to {recipient} (subject: {subject})")
+                    return True
+                logger.error(f"Mailjet failed ({result.status_code}) sending to {recipient}: {getattr(result, 'text', '')}")
+                return False
 
             # Fallback to standard SMTP if no Mailjet API key
             msg = MIMEMultipart()
@@ -158,9 +165,10 @@ class EmailService:
                 server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
                 server.send_message(msg)
 
+            logger.info(f"Email sent via SMTP to {recipient} (subject: {subject})")
             return True
         except Exception as e:
-            print(f"Error sending email: {e}")
+            logger.error(f"Error sending email to {recipient}: {e}", exc_info=True)
             return False
 
 class FileService:

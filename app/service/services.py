@@ -223,7 +223,9 @@ class TicketService:
         if not ticket_data.get('token'):
             ticket_data['token'] = ticket_data['ticket_code']
         if not ticket_data.get('qrcode_url'):
-            ticket_data['qrcode_url'] = f"https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={ticket_data['ticket_code']}"
+            from urllib.parse import quote_plus
+            encoded_code = quote_plus(str(ticket_data['ticket_code']))
+            ticket_data['qrcode_url'] = f"https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data={encoded_code}"
         return TicketRepository.create(ticket_data)
 
     @staticmethod

@@ -306,6 +306,7 @@ async def update_table_creation(payload: TableUpdateRequest):
 
 @router.post("/attendEvent", response_model=Dict[str, Any])
 async def attend_event(
+    background_tasks: BackgroundTasks,
     event_id: int = Form(...),
     email: Optional[str] = Form(None),
     ticket_type: Optional[str] = Form("Regular"),
@@ -313,7 +314,6 @@ async def attend_event(
     token: Optional[str] = Form(None),
     id: Optional[str] = Form(None),
     current_user: Optional[Dict] = Depends(optional_current_user),
-    background_tasks: BackgroundTasks = None,
 ):
     """Attend an event (purchase ticket)"""
     event = event_service.get_event(event_id)
@@ -390,49 +390,113 @@ async def attend_event(
             detail="Failed to create ticket"
         )
 
-    # Send confirmation email
-    username = (current_user.get('username') if current_user else None) or email.split('@')[0]
-    event_name = event.get('event_name', 'Event')
-    event_pic = event.get('picture', '')
-    event_date = event.get('date', '')
-    event_category = event.get('category', '')
-    ticket_token = ticket.get('token', '')
-    ticket_code = ticket.get('ticket_code', '')
-    ticket_qrcode = ticket.get('qrcode_url') or qrcode_url or ""
+    # Send confirmation email with full ticket details, code, QR code & artwork
+    from urllib.parse import quote_plus
+    from datetime import time as time_type
+    import html as html_lib
 
-    # Build branded payment success email from template
-    event_image_url = event_pic if str(event_pic).startswith('http') else f"https://app.samdavweb.org.ng/{event_pic}"
+    username = (current_user.get('username') if current_user else None) or email.split('@')[0]
+    event_name = event.get('event_name') or 'Event'
+    event_pic = (event.get('picture') or '').strip()
+    event_category = (event.get('category') or 'Exclusive Event').strip()
+    brand_name = (event.get('brand_name') or 'EchelonTix').strip()
+    venue = (event.get('event_address') or 'Venue TBA').strip()
+    resolved_ticket_type = (ticket.get('ticket_type') or ticket_type or 'Regular').strip()
+    ticket_token = ticket.get('token') or ''
+    ticket_code = ticket.get('ticket_code') or ticket_token
+    ticket_qrcode = (ticket.get('qrcode_url') or qrcode_url or '').strip()
+
+    # Format event date nicely (e.g., "Dec 10, 2026")
+    if parsed_date:
+        formatted_date = parsed_date.strftime("%b %d, %Y")
+    else:
+        formatted_date = str(event.get('date') or 'TBA')
+
+    # Format event time nicely (e.g., "08:00 PM - 11:30 PM")
+    def _format_time_val(val) -> Optional[str]:
+        if val is None or val == "":
+            return None
+        if isinstance(val, time_type):
+            return val.strftime("%I:%M %p").lstrip("0")
+        val_str = str(val).strip()
+        for fmt in ("%H:%M:%S", "%H:%M"):
+            try:
+                return datetime.strptime(val_str, fmt).strftime("%I:%M %p").lstrip("0")
+            except ValueError:
+                continue
+        return val_str
+
+    t_in = _format_time_val(event.get('time_in'))
+    t_out = _format_time_val(event.get('time_out'))
+    if t_in and t_out:
+        formatted_time = f"{t_in} – {t_out}"
+    elif t_in:
+        formatted_time = t_in
+    else:
+        formatted_time = "TBA"
+
+    # Build email-safe HTTPS QR code URL (email clients block data: URIs)
+    if not ticket_qrcode or not ticket_qrcode.lower().startswith(("http://", "https://")):
+        qr_payload = quote_plus(str(ticket_code or ticket_token or f"EVENT-{event_id}"))
+        email_qrcode_url = f"https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data={qr_payload}"
+    else:
+        email_qrcode_url = ticket_qrcode
+
+    # Build event artwork block only when an image exists
+    event_image_url = ""
+    if event_pic:
+        event_image_url = event_pic if event_pic.startswith(("http://", "https://")) else f"https://app.samdavweb.org.ng/{event_pic.lstrip('/')}"
+
+    if event_image_url:
+        safe_img_url = html_lib.escape(event_image_url, quote=True)
+        safe_event_alt = html_lib.escape(str(event_name), quote=True)
+        event_image_block = (
+            '<tr>'
+            '<td style="padding: 20px 24px 0 24px; background-color: #111115;">'
+            '<table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-radius: 12px; overflow: hidden; border: 1px solid #2A251B;">'
+            '<tr>'
+            '<td style="background-color: #08080A; text-align: center;">'
+            f'<img src="{safe_img_url}" alt="{safe_event_alt}" width="512" style="width: 100%; max-width: 512px; height: auto; max-height: 280px; object-fit: cover; display: block; border-radius: 11px;" />'
+            '</td>'
+            '</tr>'
+            '</table>'
+            '</td>'
+            '</tr>'
+        )
+    else:
+        event_image_block = ""
+
     html_body = EmailService.render_template(
         "payment_success.html",
         {
-            "username": username,
-            "event_name": event_name,
-            "event_date": event_date,
-            "category": event_category,
-            "token": ticket_token,
-            "ticket_token": ticket_token,
-            "ticket_code": ticket_code,
-            "qrcode_url": ticket_qrcode,
-            "event_image_url": event_image_url,
+            "username": html_lib.escape(str(username)),
+            "attendee_email": html_lib.escape(str(email)),
+            "event_name": html_lib.escape(str(event_name)),
+            "brand_name": html_lib.escape(str(brand_name)),
+            "event_date": html_lib.escape(str(formatted_date)),
+            "event_time": html_lib.escape(str(formatted_time)),
+            "venue": html_lib.escape(str(venue)),
+            "category": html_lib.escape(str(event_category)),
+            "ticket_type": html_lib.escape(str(resolved_ticket_type).upper()),
+            "token": html_lib.escape(str(ticket_token)),
+            "ticket_token": html_lib.escape(str(ticket_token)),
+            "ticket_code": html_lib.escape(str(ticket_code)),
+            "qrcode_url": html_lib.escape(str(email_qrcode_url), quote=True),
+            "event_image_url": html_lib.escape(str(event_image_url), quote=True),
+            "event_image_block": event_image_block,
         },
     )
 
-    # Send confirmation email in background to avoid blocking
-    if background_tasks is not None:
-        background_tasks.add_task(
-            email_service._send_sync,
-            email,
-            "THE OWL INITIATORS: Payment Successful",
-            html_body,
-            True,
-        )
-    else:
-        # Fallback for cases where BackgroundTasks isn't provided
-        await email_service.send_email(
-            email,
-            "THE OWL INITIATORS: Payment Successful",
-            html_body,
-        )
+    email_subject = f"Your EchelonTix Pass: {event_name} [{ticket_code}]"
+
+    # Send confirmation email in background so the request returns quickly
+    background_tasks.add_task(
+        email_service._send_sync,
+        email,
+        email_subject,
+        html_body,
+        True,
+    )
 
     # Return ticket details merged at root level and nested for maximum compatibility
     response_data = {
